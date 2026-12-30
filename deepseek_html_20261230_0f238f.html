@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>扫雷 · Minesweeper</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #eef2f7 0%, #d9f2ee 50%, #d6f5e3 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 16px;
+  }
+  .game {
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 12px 18px;
+    background: linear-gradient(90deg, #0d9488, #059669);
+    color: #fff;
+  }
+  .stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 18px;
+  }
+  .stat small {
+    font-weight: 400;
+    font-size: 12px;
+    opacity: 0.85;
+  }
+  .face {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: #fff;
+    color: #0f766e;
+    font-size: 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    transition: transform 0.1s;
+  }
+  .face:active { transform: scale(0.92); }
+  .board-wrap {
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+    overflow: auto;
+  }
+  .board {
+    display: grid;
+    gap: 2px;
+    padding: 6px;
+    background: #cbd5e1;
+    border-radius: 10px;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.12);
+  }
+  .cell {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 4px;
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    background: linear-gradient(135deg, #2dd4bf, #14b8a6);
+    color: #0f172a;
+    transition: transform 0.05s, background 0.15s;
+    padding: 0;
+  }
+  .cell:hover:not(.revealed) {
+    background: linear-gradient(135deg, #5eead4, #2dd4bf);
+  }
+  .cell:active:not(.revealed) { transform: scale(0.94); }
+  .cell.revealed {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    cursor: default;
+  }
+  .cell.mine-revealed { background: #fda4af; }
+  .cell.flagged { background: linear-gradient(135deg, #fecdd3, #fda4af); }
+  .cell.wrong-flag { background: #fecaca; color: #b91c1c; }
+  .c1 { color: #2563eb; }
+  .c2 { color: #059669; }
+  .c3 { color: #e11d48; }
+  .c4 { color: #4338ca; }
+  .c5 { color: #b45309; }
+  .c6 { color: #0d9488; }
+  .c7 { color: #a21caf; }
+  .c8 { color: #334155; }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px 16px;
+    flex-wrap: wrap;
+  }
+  .difficulty {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .diff-btn {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    color: #334155;
+  }
+  .diff-btn.active {
+    background: #0d9488;
+    border-color: #0d9488;
+    color: #fff;
+  }
+  .status-text { font-size: 13px; color: #64748b; }
+  .status-text strong { color: #0f766e; }
+  @media (max-width: 520px) {
+    .cell { width: 26px; height: 26px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="game">
+  <div class="topbar">
+    <div class="stat"><span id="mineCount">10</span><small>剩余雷</small></div>
+    <button class="face" id="faceBtn" title="重新开始">🙂</button>
+    <div class="stat"><span id="timer">000</span><small>秒</small></div>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="footer">
+    <div class="difficulty" id="difficulty">
+      <button class="diff-btn active" data-level="easy">初级 9×9</button>
+      <button class="diff-btn" data-level="medium">中级 16×16</button>
+      <button class="diff-btn" data-level="hard">高级 16×30</button>
+    </div>
+    <div class="status-text" id="statusText">准备开始</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const CONFIG = {
+    easy:   { rows: 9,  cols: 9,  mines: 10 },
+    medium: { rows: 16, cols: 16, mines: 40 },
+    hard:   { rows: 16, cols: 30, mines: 99 }
+  };
+
+  const boardEl = document.getElementById('board');
+  const mineCountEl = document.getElementById('mineCount');
+  const timerEl = document.getElementById('timer');
+  const faceBtn = document.getElementById('faceBtn');
+  const statusText = document.getElementById('statusText');
+  const diffButtons = document.querySelectorAll('.diff-btn');
+
+  let level = 'easy';
+  let rows, cols, mines;
+  let grid = [];
+  let status = 'ready';
+  let flags = 0;
+  let revealedCount = 0;
+  let time = 0;
+  let timerId = null;
+
+  function init(levelKey) {
+    level = levelKey;
+    const cfg = CONFIG[level];
+    rows = cfg.rows;
+    cols = cfg.cols;
+    mines = cfg.mines;
+    status = 'ready';
+    flags = 0;
+    revealedCount = 0;
+    time = 0;
+    stopTimer();
+    faceBtn.textContent = '🙂';
+    statusText.textContent = '准备开始';
+    statusText.style.color = '#64748b';
+    timerEl.textContent = '000';
+    mineCountEl.textContent = mines;
+
+    grid = Array.from({ length: rows }, () =>
+      Array.from({ length: cols }, () => ({
+        mine: false,
+        revealed: false,
+        flagged: false,
+        adjacent: 0
+      }))
+    );
+
+    let placed = 0;
+    while (placed < mines) {
+      const r = Math.floor(Math.random() * rows);
+      const c = Math.floor(Math.random() * cols);
+      if (!grid[r][c].mine) {
+        grid[r][c].mine = true;
+        placed++;
+      }
+    }
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (grid[r][c].mine) continue;
+        let count = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc].mine) count++;
+          }
+        }
+        grid[r][c].adjacent = count;
+      }
+    }
+
+    render();
+  }
+
+  function render() {
+    boardEl.innerHTML = '';
+    boardEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = grid[r][c];
+        const btn = document.createElement('button');
+        btn.className = 'cell';
+        btn.dataset.r = r;
+        btn.dataset.c = c;
+
+        if (cell.revealed) {
+          btn.classList.add('revealed');
+          if (cell.mine) {
+            btn.classList.add('mine-revealed');
+            btn.textContent = '💣';
+          } else if (cell.adjacent > 0) {
+            btn.textContent = cell.adjacent;
+            btn.classList.add('c' + cell.adjacent);
+          }
+        } else if (cell.flagged) {
+          btn.classList.add('flagged');
+          btn.textContent = '🚩';
+        }
+
+        if (status === 'lost' && cell.mine && !cell.revealed && !cell.flagged) {
+          btn.textContent = '💣';
+          btn.classList.add('mine-revealed');
+        }
+        if (status === 'lost' && cell.flagged && !cell.mine) {
+          btn.textContent = '❌';
+          btn.classList.add('wrong-flag');
+        }
+
+        boardEl.appendChild(btn);
+      }
+    }
+  }
+
+  function startTimer() {
+    if (timerId) return;
+    timerId = setInterval(() => {
+      time++;
+      timerEl.textContent = String(time).padStart(3, '0');
+    }, 1000);
+  }
+
+  function stopTimer() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  function floodReveal(r, c) {
+    const stack = [[r, c]];
+    while (stack.length) {
+      const [cr, cc] = stack.pop();
+      const cell = grid[cr][cc];
+      if (cell.revealed || cell.flagged) continue;
+      cell.revealed = true;
+      revealedCount++;
+      if (cell.adjacent === 0 && !cell.mine) {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = cr + dr, nc = cc + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !grid[nr][nc].revealed) {
+              stack.push([nr, nc]);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function checkWin() {
+    return revealedCount === rows * cols - mines;
+  }
+
+  function reveal(r, c) {
+    if (status === 'won' || status === 'lost') return;
+    const cell = grid[r][c];
+    if (cell.revealed || cell.flagged) return;
+
+    if (status === 'ready') {
+      status = 'playing';
+      startTimer();
+      statusText.textContent = '进行中…';
+    }
+
+    if (cell.mine) {
+      cell.revealed = true;
+      status = 'lost';
+      stopTimer();
+      faceBtn.textContent = '😵';
+      statusText.textContent = '踩雷了，游戏结束';
+      statusText.style.color = '#dc2626';
+      render();
+      return;
+    }
+
+    floodReveal(r, c);
+    render();
+
+    if (checkWin()) {
+      status = 'won';
+      stopTimer();
+      faceBtn.textContent = '🎉';
+      statusText.textContent = `胜利！用时 ${time} 秒`;
+      statusText.style.color = '#059669';
+    }
+  }
+
+  function toggleFlag(e, r, c) {
+    e.preventDefault();
+    if (status === 'won' || status === 'lost') return;
+    const cell = grid[r][c];
+    if (cell.revealed) return;
+    cell.flagged = !cell.flagged;
+    flags += cell.flagged ? 1 : -1;
+    mineCountEl.textContent = mines - flags;
+    render();
+  }
+
+  boardEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.cell');
+    if (!btn) return;
+    reveal(Number(btn.dataset.r), Number(btn.dataset.c));
+  });
+
+  boardEl.addEventListener('contextmenu', (e) => {
+    const btn = e.target.closest('.cell');
+    if (!btn) return;
+    e.preventDefault();
+    toggleFlag(e, Number(btn.dataset.r), Number(btn.dataset.c));
+  });
+
+  faceBtn.addEventListener('click', () => init(level));
+
+  diffButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      diffButtons.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      init(btn.dataset.level);
+    });
+  });
+
+  init('easy');
+})();
+</script>
+</body>
+</html>
